@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deivy Luz · Sala de Belleza</title>
+  <style>
+    :root {
+      font-family: system-ui, sans-serif;
+      color: #322542;
+      background: #f8f5fc;
+      --lila: #7144ad;
+      --suave: #f0e6fb;
+      --borde: #e7ddef;
+      --texto-suave: #6d6078;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    button, input, select, textarea {
+      border: 1px solid var(--borde);
+      border-radius: 9px;
+      background: white;
+      color: inherit;
+      padding: .65rem .8rem;
+    }
+    button:hover { background: var(--suave); }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--lila);
+      outline-offset: 2px;
+    }
+    button.primario, button[aria-pressed="true"] {
+      background: var(--lila);
+      border-color: var(--lila);
+      color: white;
+    }
+    button.peligro { color: #a12f50; }
+    header { background: white; border-bottom: 1px solid var(--borde); }
+    .barra, main { max-width: 1080px; margin: auto; padding: 1rem; }
+    .barra, .fila, .controles, .acciones {
+      display: flex;
+      align-items: center;
+      gap: .55rem;
+      flex-wrap: wrap;
+    }
+    .barra, .fila { justify-content: space-between; }
+    .marca { font-size: 1.25rem; font-weight: 800; }
+    .marca small { display: block; font-size: .8rem; color: var(--texto-suave); }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(1.8rem, 5vw, 2.5rem); }
+    h2 { font-size: 1.15rem; }
+    h3 { font-size: 1rem; }
+    .suave { color: var(--texto-suave); }
+    .tarjeta {
+      background: white;
+      border: 1px solid var(--borde);
+      border-radius: 15px;
+      padding: 1rem;
+      margin: .85rem 0;
+    }
+    .calendario {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: .35rem;
+      margin-top: .85rem;
+    }
+    .dia { min-height: 64px; padding: .3rem .1rem; }
+    .dia strong, .dia small { display: block; }
+    .dia small, .semana { font-size: .74rem; }
+    .semana { text-align: center; color: var(--texto-suave); }
+    .otro-mes { color: var(--texto-suave); background: #fcf9ff; }
+    .lista { list-style: none; padding: 0; margin: .65rem 0 0; }
+    .lista li { border-top: 1px solid var(--borde); padding: .7rem 0; }
+    .lista li .fila { align-items: center; }
+    .texto-turno { min-width: 0; overflow-wrap: anywhere; }
+    .nota { white-space: pre-wrap; }
+    .etiqueta { display: inline-block; border-radius: 2rem; padding: .25rem .6rem; font-size: .8rem; }
+    .con { background: #e5f5ed; color: #226449; }
+    .sin { background: #fff0db; color: #7e4c1a; }
+    .cancelado { background: var(--suave); }
+    .aviso { min-height: 1.5rem; margin: .3rem 0; color: #55367a; }
+    .vacio { padding: .8rem 0; color: var(--texto-suave); }
+    dialog {
+      width: min(480px, calc(100vw - 1.5rem));
+      max-height: calc(100dvh - 1.5rem);
+      border: 1px solid var(--borde);
+      border-radius: 16px;
+      color: inherit;
+      padding: 1rem;
+    }
+    dialog::backdrop { background: #24173380; }
+    form { margin-top: .75rem; }
+    label { display: block; margin-bottom: .8rem; font-weight: 600; }
+    label input:not([type="checkbox"]), label select, label textarea {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      margin-top: .25rem;
+    }
+    [hidden] { display: none !important; }
+    .dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    .error { color: #a12f50; margin: .5rem 0; }
+    @media (max-width: 550px) {
+      .barra, main { padding: .75rem; }
+      .tarjeta { padding: .65rem; }
+      .controles button, nav button { padding: .5rem .6rem; }
+      .dia { min-height: 55px; }
+      .dia small, .semana { font-size: .65rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="barra">
+      <div class="marca">Deivy Luz <small>Sala de Belleza</small></div>
+      <nav class="controles" aria-label="Menú">
+        <button data-seccion="agenda">Agenda</button>
+        <button data-seccion="servicios">Servicios</button>
+        <button data-seccion="clientes">Clientes</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <p id="aviso" class="aviso" role="status">Modo local · Datos en este navegador</p>
+    <section id="contenido"></section>
+  </main>
+
+  <dialog id="ventana" aria-labelledby="titulo-ventana">
+    <h2 id="titulo-ventana"></h2>
+    <form id="formulario"></form>
+  </dialog>
+
+  <script>
+    const CLAVE = 'deivy-luz-agenda-local-v1';
+    const contenido = document.querySelector('#contenido');
+    const aviso = document.querySelector('#aviso');
+    const ventana = document.querySelector('#ventana');
+    const formulario = document.querySelector('#formulario');
+
+    const crearId = () => globalThis.crypto?.randomUUID?.()
+      ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
+
+    const inicial = {
+      servicios: ['Corte', 'Peinado', 'Coloración', 'Manicura', 'Pedicura']
+        .map((nombre, indice) => ({ id: String(indice), nombre, archivado: false })),
+      clientes: [],
+      turnos: []
+    };
+
+    let datos = cargar();
+    let seccion = 'agenda';
+    let vista = 'semana';
+    let dia = claveFecha(new Date());
+    let filtro = 'todos';
+    let clienteElegido = '';
+    let busqueda = '';
+
+    function cargar() {
+      try {
+        const guardado = localStorage.getItem(CLAVE);
+        if (guardado) return JSON.parse(guardado);
+      } catch (error) {
+        aviso.textContent = 'No se pudieron leer los datos guardados.';
+      }
+      return structuredClone(inicial);
+    }
+
+    function guardar(cambio, mensaje) {
+      const aplicar = () => {
+        const guardado = localStorage.getItem(CLAVE);
+        const actuales = guardado ? JSON.parse(guardado) : structuredClone(inicial);
+        cambio(actuales);
+        localStorage.setItem(CLAVE, JSON.stringify(actuales));
+        datos = actuales;
+        aviso.textContent = mensaje;
+        dibujar();
+      };
+      return navigator.locks
+        ? navigator.locks.request(CLAVE, aplicar)
+        : Promise.resolve().then(aplicar);
+    }
+
+    function escapar(valor) {
+      const caracteres = {
+        '&': '&amp;', '<': '&lt;', '>': '&gt;',
+        '"': '&quot;', "'": '&#39;'
+      };
+      return String(valor ?? '').replace(/[&<>"']/g, letra => caracteres[letra]);
+    }
+
+    function claveFecha(fecha) {
+      return [
+        fecha.getFullYear(),
+        String(fecha.getMonth() + 1).padStart(2, '0'),
+        String(fecha.getDate()).padStart(2, '0')
+      ].join('-');
+    }
+
+    function fechaDe(clave) {
+      const [anio, mes, numero] = clave.split('-').map(Number);
+      const fecha = new Date(0);
+      fecha.setFullYear(anio, mes - 1, numero);
+      fecha.setHours(12, 0, 0, 0);
+      return fecha;
+    }
+
+    function moverDias(clave, cantidad) {
+      const fecha = fechaDe(clave);
+      fecha.setDate(fecha.getDate() + cantidad);
+      return claveFecha(fecha);
+    }
+
+    function moverMes(clave, cantidad) {
+      const fecha = fechaDe(clave);
+      const numero = fecha.getDate();
+      fecha.setDate(1);
+      fecha.setMonth(fecha.getMonth() + cantidad);
+      const ultimo = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0).getDate();
+      fecha.setDate(Math.min(numero, ultimo));
+      return claveFecha(fecha);
+    }
+
+    function fechaLarga(clave) {
+      return fechaDe(clave).toLocaleDateString('es', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+      });
+    }
+
+    function diasVisibles() {
+      const inicio = vista === 'mes' ? dia.slice(0, 7) + '-01' : dia;
+      const fecha = fechaDe(inicio);
+      const margen = (fecha.getDay() + 6) % 7;
+      const lunes = moverDias(inicio, -margen);
+      const diasMes = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0).getDate();
+      const cantidad = vista === 'mes' ? Math.ceil((margen + diasMes) / 7) * 7 : 7;
+      return Array.from({ length: cantidad }, (_, indice) => moverDias(lunes, indice));
+    }
+
+    const nombreCliente = id => datos.clientes.find(cliente => cliente.id === id)?.nombre ?? 'Cliente';
+    const nombreServicio = id => datos.servicios.find(servicio => servicio.id === id)?.nombre ?? 'Servicio';
+    const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
+
+    function filaTurno(turno, historial = false) {
+      const estado = turno.cancelado ? 'Cancelado' : turno.sena ? 'Con seña' : 'Sin seña';
+      const clase = turno.cancelado ? 'cancelado' : turno.sena ? 'con' : 'sin';
+      return `
+        <li>
+          <div class="fila">
+            <div class="texto-turno">
+              <strong>${escapar(turno.hora)} · ${escapar(nombreCliente(turno.cliente))}</strong>
+              <p>${escapar(nombreServicio(turno.servicio))}</p>
+              ${historial ? `<p class="suave">${escapar(fechaLarga(turno.fecha))}</p>` : ''}
+              ${turno.notas ? `<p class="nota suave">${escapar(turno.notas)}</p>` : ''}
+            </div>
+            <div class="acciones">
+              <span class="etiqueta ${clase}">${estado}</span>
+              ${turno.cancelado ? '' : `<button data-editar-turno="${escapar(turno.id)}">Editar</button>`}
+            </div>
+          </div>
+        </li>`;
+    }
+
+    function vistaAgenda() {
+      const activos = datos.turnos.filter(turno => !turno.cancelado);
+      const delDia = activos.filter(turno => turno.fecha === dia)
+        .sort((a, b) => a.hora.localeCompare(b.hora));
+      const visibles = delDia.filter(turno =>
+        filtro === 'todos' || turno.sena === (filtro === 'con')
+      );
+      const dias = diasVisibles();
+      const titulo = vista === 'mes'
+        ? fechaDe(dia).toLocaleDateString('es', { month: 'long', year: 'numeric' })
+        : `${fechaDe(dias[0]).toLocaleDateString('es')} – ${fechaDe(dias.at(-1)).toLocaleDateString('es')}`;
+
+      return `
+        <div class="fila">
+          <div><h1>Agenda</h1><p class="suave">Organiza los turnos del salón.</p></div>
+          <button class="primario" data-nuevo-turno>Nuevo turno</button>
+        </div>
+        <section class="tarjeta" aria-label="Calendario">
+          <div class="fila">
+            <h2>${escapar(titulo)}</h2>
+            <div class="controles">
+              <button data-mover="-1" aria-label="Período anterior">‹</button>
+              <button data-hoy>Hoy</button>
+              <button data-mover="1" aria-label="Período siguiente">›</button>
+              <button data-vista="semana" aria-pressed="${vista === 'semana'}">Semanal</button>
+              <button data-vista="mes" aria-pressed="${vista === 'mes'}">Mensual</button>
+            </div>
+          </div>
+          <div class="calendario">
+            ${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+              .map(nombre => `<span class="semana">${nombre}</span>`).join('')}
+            ${dias.map(clave => {
+              const cantidad = activos.filter(turno => turno.fecha === clave).length;
+              const clase = clave.slice(0, 7) === dia.slice(0, 7) ? '' : 'otro-mes';
+              return `<button class="dia ${clase}" data-dia="${clave}"
+                aria-label="${escapar(fechaLarga(clave))}, ${cantidad} turnos"
+                aria-pressed="${clave === dia}">
+                <strong>${Number(clave.slice(-2))}</strong>
+                <small>${cantidad ? cantidad + (cantidad === 1 ? ' turno' : ' turnos') : '—'}</small>
+              </button>`;
+            }).join('')}
+          </div>
+        </section>
+        <section class="tarjeta">
+          <div class="fila">
+            <div>
+              <h2>${escapar(fechaLarga(dia))}</h2>
+              <p class="suave">${delDia.length} · Con seña ${delDia.filter(t => t.sena).length} · Sin seña ${delDia.filter(t => !t.sena).length}</p>
+            </div>
+            <select id="filtro" aria-label="Filtrar turnos por seña">
+              ${[['todos', 'Todos los turnos'], ['con', 'Con seña'], ['sin', 'Sin seña']]
+                .map(([valor, texto]) => `<option value="${valor}" ${valor === filtro ? 'selected' : ''}>${texto}</option>`).join('')}
+            </select>
+          </div>
+          ${visibles.length
+            ? `<ul class="lista">${visibles.map(turno => filaTurno(turno)).join('')}</ul>`
+            : '<p class="vacio">No hay turnos para mostrar.</p>'}
+        </section>`;
+    }
+
+    function vistaServicios() {
+      const servicios = [...datos.servicios].sort(porNombre);
+      return `
+        <div class="fila">
+          <h1>Servicios</h1>
+          <button class="primario" data-nuevo-servicio>Nuevo servicio</button>
+        </div>
+        <section class="tarjeta">
+          <ul class="lista">${servicios.map(servicio => `
+            <li><div class="fila">
+              <div>
+                <strong>${escapar(servicio.nombre)}</strong>
+                <p class="suave">${servicio.archivado ? 'Archivado' : 'Activo'}</p>
+              </div>
+              <div class="acciones">
+                <button data-editar-servicio="${escapar(servicio.id)}">Editar</button>
+                <button data-archivar="${escapar(servicio.id)}">${servicio.archivado ? 'Restaurar' : 'Archivar'}</button>
+              </div>
+            </div></li>`).join('')}</ul>
+        </section>`;
+    }
+
+    function normalizar(texto) {
+      return texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+    }
+
+    function resultadosClientes() {
+      const coincidencias = [...datos.clientes].sort(porNombre)
+        .filter(cliente => normalizar(cliente.nombre).includes(normalizar(busqueda)));
+      return coincidencias.length
+        ? `<ul class="lista">${coincidencias.map(cliente => `
+          <li><button data-cliente="${escapar(cliente.id)}" aria-pressed="${cliente.id === clienteElegido}">
+            ${escapar(cliente.nombre)}
+          </button></li>`).join('')}</ul>`
+        : '<p class="vacio">No hay clientes que coincidan con la búsqueda.</p>';
+    }
+
+    function vistaClientes() {
+      const cliente = datos.clientes.find(persona => persona.id === clienteElegido);
+      const historial = datos.turnos.filter(turno => turno.cliente === clienteElegido)
+        .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.hora.localeCompare(a.hora));
+
+      return `
+        <h1>Clientes</h1>
+        <section class="tarjeta">
+          <label>Buscar cliente <input id="buscar" type="search" value="${escapar(busqueda)}"></label>
+          <div id="resultados">${resultadosClientes()}</div>
+        </section>
+        <section class="tarjeta">
+          <h2>${cliente ? 'Historial de ' + escapar(cliente.nombre) : 'Historial de turnos'}</h2>
+          ${historial.length
+            ? `<ul class="lista">${historial.map(turno => filaTurno(turno, true)).join('')}</ul>`
+            : `<p class="vacio">${cliente ? 'Este cliente todavía no tiene turnos.' : 'Selecciona un cliente para ver su historial.'}</p>`}
+        </section>`;
+    }
+
+    function dibujar() {
+      for (const boton of document.querySelectorAll('[data-seccion]')) {
+        boton.setAttribute('aria-pressed', String(boton.dataset.seccion === seccion));
+      }
+      contenido.innerHTML = seccion === 'agenda'
+        ? vistaAgenda()
+        : seccion === 'servicios' ? vistaServicios() : vistaClientes();
+    }
+
+    function abrirFormulario(titulo, campos, alGuardar, extra = '') {
+      document.querySelector('#titulo-ventana').textContent = titulo;
+      formulario.innerHTML = `
+        ${campos}
+        <p class="error" role="alert"></p>
+        <div class="acciones">
+          <button type="submit" class="primario">Guardar</button>
+          <button type="button" data-cerrar>Volver</button>
+          ${extra}
+        </div>`;
+
+      formulario.onsubmit = async evento => {
+        evento.preventDefault();
+        const boton = formulario.querySelector('[type="submit"]');
+        const error = formulario.querySelector('.error');
+        boton.disabled = true;
+        error.textContent = '';
+        try {
+          await alGuardar(new FormData(formulario));
+          ventana.close();
+        } catch (problema) {
+          error.textContent = problema.message;
+        } finally {
+          boton.disabled = false;
+        }
+      };
+      if (!ventana.open) ventana.showModal();
+    }
+
+    function editarTurno(turno) {
+      const servicios = datos.servicios
+        .filter(servicio => !servicio.archivado || servicio.id === turno?.servicio)
+        .sort(porNombre);
+
+      if (!servicios.length) {
+        aviso.textContent = 'Agrega o restaura un servicio antes de crear un turno.';
+        return;
+      }
+
+      abrirFormulario(turno ? 'Editar o reprogramar turno' : 'Nuevo turno', `
+        <label>Cliente
+          <select id="cliente-turno" name="cliente">
+            <option value="">Registrar cliente nuevo</option>
+            ${[...datos.clientes].sort(porNombre).map(cliente => `
+              <option value="${escapar(cliente.id)}" ${cliente.id === turno?.cliente ? 'selected' : ''}>
+                ${escapar(cliente.nombre)}
+              </option>`).join('')}
+          </select>
+        </label>
+        <label id="nombre-nuevo" ${turno ? 'hidden' : ''}>
+          Nombre del cliente
+          <input name="nombre" maxlength="120" ${turno ? 'disabled' : 'required'}>
+        </label>
+        <div class="dos">
+          <label>Fecha <input name="fecha" type="date" value="${escapar(turno?.fecha ?? dia)}" required></label>
+          <label>Hora <input name="hora" type="time" value="${escapar(turno?.hora ?? '09:00')}" required></label>
+        </div>
+        <label>Servicio
+          <select name="servicio" required>
+            <option value="" ${turno ? '' : 'selected'} disabled>Selecciona un servicio</option>
+            ${servicios.map(servicio => `
+              <option value="${escapar(servicio.id)}" ${servicio.id === turno?.servicio ? 'selected' : ''}>
+                ${escapar(servicio.nombre)}${servicio.archivado ? ' (archivado)' : ''}
+              </option>`).join('')}
+          </select>
+        </label>
+        <label><input name="sena" type="checkbox" ${turno?.sena ? 'checked' : ''}> Dejó seña o abono</label>
+        <label>Notas opcionales <textarea name="notas" rows="3" maxlength="2000">${escapar(turno?.notas)}</textarea></label>
+      `, async campos => {
+        const fecha = campos.get('fecha');
+        await guardar(actuales => {
+          const vigente = turno && actuales.turnos.find(item => item.id === turno.id);
+          if (turno && (!vigente || vigente.cancelado || vigente.version !== turno.version)) {
+            throw new Error('El turno cambió en otra pestaña. Vuelve a abrirlo.');
+          }
+          const servicio = actuales.servicios.find(item => item.id === campos.get('servicio'));
+          if (!servicio || (servicio.archivado && servicio.id !== vigente?.servicio)) {
+            throw new Error('El servicio ya no está disponible.');
+          }
+          let cliente = campos.get('cliente');
+          if (!cliente) {
+            const nombre = campos.get('nombre')?.trim();
+            if (!nombre) throw new Error('Escribe el nombre del cliente.');
+            cliente = crearId();
+            actuales.clientes.push({ id: cliente, nombre });
+          }
+          const cambios = {
+            cliente,
+            servicio: servicio.id,
+            fecha,
+            hora: campos.get('hora'),
+            sena: campos.has('sena'),
+            notas: campos.get('notas').trim(),
+            version: crearId()
+          };
+          if (vigente) Object.assign(vigente, cambios);
+          else actuales.turnos.push({ id: crearId(), cancelado: false, ...cambios });
+        }, turno ? 'Turno actualizado.' : 'Turno creado.');
+
+        dia = fecha;
+        filtro = 'todos';
+        dibujar();
+      }, turno ? '<button type="button" class="peligro" data-cancelar-turno>Cancelar turno</button>' : '');
+
+      formulario.querySelector('#cliente-turno').addEventListener('change', evento => {
+        const nuevo = !evento.target.value;
+        formulario.querySelector('#nombre-nuevo').hidden = !nuevo;
+        formulario.elements.nombre.disabled = !nuevo;
+        formulario.elements.nombre.required = nuevo;
+      });
+
+      formulario.querySelector('[data-cancelar-turno]')?.addEventListener('click', async () => {
+        if (!confirm('¿Cancelar este turno? Seguirá apareciendo en el historial.')) return;
+        try {
+          await guardar(actuales => {
+            const vigente = actuales.turnos.find(item => item.id === turno.id);
+            if (!vigente || vigente.version !== turno.version) {
+              throw new Error('El turno cambió en otra pestaña. Vuelve a abrirlo.');
+            }
+            vigente.cancelado = true;
+            vigente.version = crearId();
+          }, 'Turno cancelado.');
+          ventana.close();
+        } catch (error) {
+          formulario.querySelector('.error').textContent = error.message;
+        }
+      });
+    }
+
+    function editarServicio(servicio) {
+      abrirFormulario(servicio ? 'Editar servicio' : 'Nuevo servicio', `
+        <label>Nombre del servicio
+          <input name="nombre" maxlength="100" value="${escapar(servicio?.nombre)}" required>
+        </label>`, async campos => {
+        const nombre = campos.get('nombre').trim();
+        if (!nombre) throw new Error('Escribe el nombre del servicio.');
+        await guardar(actuales => {
+          const vigente = servicio && actuales.servicios.find(item => item.id === servicio.id);
+          if (!vigente?.archivado && servicioDuplicado(actuales, nombre, servicio?.id)) {
+            throw new Error('Ya existe un servicio activo con ese nombre.');
+          }
+          if (vigente) vigente.nombre = nombre;
+          else actuales.servicios.push({ id: crearId(), nombre, archivado: false });
+        }, 'Servicio guardado.');
+      });
+    }
+
+    function servicioDuplicado(actuales, nombre, id) {
+      return actuales.servicios.some(item =>
+        !item.archivado && item.id !== id && normalizar(item.nombre) === normalizar(nombre)
+      );
+    }
+
+    document.addEventListener('click', async evento => {
+      const boton = evento.target.closest('button');
+      if (!boton) return;
+      const accion = boton.dataset;
+
+      if ('cerrar' in accion) return ventana.close();
+      if ('nuevoTurno' in accion) return editarTurno();
+      if ('nuevoServicio' in accion) return editarServicio();
+      if (accion.editarTurno) {
+        return editarTurno(datos.turnos.find(turno => turno.id === accion.editarTurno));
+      }
+      if (accion.editarServicio) {
+        return editarServicio(datos.servicios.find(servicio => servicio.id === accion.editarServicio));
+      }
+      if (accion.archivar) {
+        try {
+          await guardar(actuales => {
+            const servicio = actuales.servicios.find(item => item.id === accion.archivar);
+            if (servicio.archivado && servicioDuplicado(actuales, servicio.nombre, servicio.id)) {
+              throw new Error('Ya existe un servicio activo con ese nombre.');
+            }
+            servicio.archivado = !servicio.archivado;
+          }, 'Catálogo actualizado.');
+        } catch (error) {
+          aviso.textContent = error.message;
+        }
+        return;
+      }
+
+      if (accion.seccion) seccion = accion.seccion;
+      else if (accion.vista) vista = accion.vista;
+      else if (accion.dia) dia = accion.dia;
+      else if (accion.cliente) clienteElegido = accion.cliente;
+      else if ('hoy' in accion) dia = claveFecha(new Date());
+      else if (accion.mover) {
+        const paso = Number(accion.mover);
+        dia = vista === 'mes' ? moverMes(dia, paso) : moverDias(dia, paso * 7);
+      } else return;
+
+      dibujar();
+    });
+
+    contenido.addEventListener('change', evento => {
+      if (evento.target.id !== 'filtro') return;
+      filtro = evento.target.value;
+      dibujar();
+      document.querySelector('#filtro').focus();
+    });
+
+    contenido.addEventListener('input', evento => {
+      if (evento.target.id !== 'buscar') return;
+      busqueda = evento.target.value;
+      document.querySelector('#resultados').innerHTML = resultadosClientes();
+    });
+
+    window.addEventListener('storage', evento => {
+      if (evento.key !== CLAVE && evento.key !== null) return;
+      datos = cargar();
+      aviso.textContent = 'Agenda actualizada desde otra pestaña.';
+      dibujar();
+    });
+
+    dibujar();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  (() => {
+    const URL_SUPABASE = 'https://yevpejvfsopjtjnfpmwz.supabase.co';
+    const CLAVE_PUBLICABLE = 'sb_publishable_IMkxm-_Ph-nnRgJv54AzDA_FsGjS3LT';
+    const CORREO_AGENDA = 'andresafcj27@gmail.com';
+
+    const cabecera = document.querySelector('header');
+    cabecera.hidden = true;
+    aviso.textContent = '';
+
+    function mostrarIngreso(mensaje = '') {
+      cabecera.hidden = true;
+      aviso.textContent = mensaje;
+      if (ventana.open) ventana.close();
+
+      contenido.innerHTML = `
+        <section class="tarjeta">
+          <h1>Deivy Luz</h1>
+          <p class="suave">Sala de Belleza · Agenda del salón</p>
+          <form id="ingreso-agenda">
+            <label>Contraseña de la agenda
+              <input name="contrasena" type="password"
+                     autocomplete="current-password" required>
+            </label>
+            <button class="primario" type="submit">Entrar</button>
+          </form>
+        </section>`;
+
+      const form = document.querySelector('#ingreso-agenda');
+      form.addEventListener('submit', async evento => {
+        evento.preventDefault();
+        const boton = form.querySelector('button');
+        boton.disabled = true;
+        aviso.textContent = 'Comprobando acceso…';
+        try {
+          const { data, error } = await base.auth.signInWithPassword({
+            email: CORREO_AGENDA,
+            password: form.elements.contrasena.value
+          });
+          if (error) {
+            aviso.textContent = 'No se pudo entrar. Comprueba la contraseña y que la cuenta esté confirmada.';
+            return;
+          }
+          form.reset();
+          await abrirAgenda(data.session);
+        } catch (error) {
+          aviso.textContent = error.message;
+        } finally {
+          boton.disabled = false;
+        }
+      });
+    }
+
+    // Ignora la sincronización de la demo local.
+    window.addEventListener('storage', evento => {
+      if (evento.key === CLAVE || evento.key === null) evento.stopImmediatePropagation();
+    }, true);
+
+    if (!window.supabase || !URL_SUPABASE.startsWith('https://')
+        || !CLAVE_PUBLICABLE.startsWith('sb_publishable_')
+        || !CORREO_AGENDA.includes('@')) {
+      contenido.innerHTML = '<section class="tarjeta"><h2>Falta configurar Supabase</h2><p>Revisa la URL, la clave publicable y el correo en index.html.</p></section>';
+      return;
+    }
+
+    const base = window.supabase.createClient(URL_SUPABASE, CLAVE_PUBLICABLE);
+    let sesionActiva = false;
+    let canal;
+    let intervalo;
+    let lectura = 0;
+    let guardando = false;
+
+    function resultado(respuesta) {
+      if (respuesta.error) throw new Error(respuesta.error.message);
+      return respuesta.data;
+    }
+
+    async function leerTabla(tabla) {
+      const filas = [];
+      for (let desde = 0; ; desde += 500) {
+        const pagina = resultado(await base.from(tabla)
+          .select('*').order('id').range(desde, desde + 499));
+        filas.push(...pagina);
+        if (pagina.length < 500) return filas;
+      }
+    }
+
+    async function leerAgenda() {
+      const [clientes, servicios, turnos] = await Promise.all([
+        leerTabla('clients'), leerTabla('services'), leerTabla('appointments')
+      ]);
+      return {
+        clientes: clientes.map(fila => ({ id: fila.id, nombre: fila.name })),
+        servicios: servicios.map(fila => ({
+          id: fila.id, nombre: fila.name, archivado: fila.archived
+        })),
+        turnos: turnos.map(fila => ({
+          id: fila.id, cliente: fila.client_id, servicio: fila.service_id,
+          fecha: fila.day, hora: fila.starts_at.slice(0, 5),
+          sena: fila.has_deposit, notas: fila.notes, cancelado: fila.cancelled,
+          version: JSON.stringify([
+            fila.client_id, fila.service_id, fila.day, fila.starts_at,
+            fila.has_deposit, fila.notes, fila.cancelled
+          ])
+        }))
+      };
+    }
+
+    async function actualizar() {
+      if (!sesionActiva || guardando) return;
+      const solicitud = ++lectura;
+      try {
+        const nuevos = await leerAgenda();
+        if (sesionActiva && solicitud === lectura && !guardando) {
+          datos = nuevos;
+          if (document.activeElement?.id !== 'buscar') dibujar();
+          else document.querySelector('#resultados').innerHTML = resultadosClientes();
+        }
+      } catch {
+        if (sesionActiva) aviso.textContent = 'No se pudo actualizar la agenda. Revisa la conexión.';
+      }
+    }
+
+    function cerrarVista(mensaje) {
+      sesionActiva = false;
+      lectura++;
+      clearInterval(intervalo);
+      if (canal) base.removeChannel(canal);
+      canal = undefined;
+      datos = { clientes: [], servicios: [], turnos: [] };
+      mostrarIngreso(mensaje);
+    }
+
+    async function abrirAgenda(sesion) {
+      if (!sesion) return mostrarIngreso();
+      const acceso = resultado(await base.rpc('agenda_tiene_acceso'));
+      if (!acceso) {
+        await base.auth.signOut({ scope: 'local' });
+        cerrarVista('Esta cuenta no tiene permiso para abrir la agenda.');
+        return;
+      }
+
+      datos = await leerAgenda();
+      sesionActiva = true;
+      cabecera.hidden = false;
+      aviso.textContent = 'Agenda conectada a Supabase.';
+      dibujar();
+
+      if (!canal) {
+        canal = base.channel('agenda-deivy-luz');
+        for (const tabla of ['clients', 'services', 'appointments']) {
+          canal.on('postgres_changes', {
+            event: '*', schema: 'public', table: tabla
+          }, actualizar);
+        }
+        canal.subscribe(estado => {
+          if (estado === 'SUBSCRIBED') actualizar();
+        });
+        intervalo = setInterval(actualizar, 30000);
+      }
+    }
+
+    async function escribirCambios(tabla, anteriores, nuevos, convertir) {
+      const porId = new Map(anteriores.map(fila => [fila.id, fila]));
+      for (const fila of nuevos) {
+        const anterior = porId.get(fila.id);
+        const columnas = convertir(fila);
+        if (!anterior) {
+          resultado(await base.from(tabla).insert({ id: fila.id, ...columnas }));
+          continue;
+        }
+
+        const columnasAnteriores = convertir(anterior);
+        const cambios = Object.fromEntries(Object.entries(columnas).filter(
+          ([nombre, valor]) => valor !== columnasAnteriores[nombre]
+        ));
+        if (!Object.keys(cambios).length) continue;
+
+        let consulta = base.from(tabla).update(cambios).eq('id', fila.id);
+        for (const [nombre, valor] of Object.entries(columnasAnteriores)) {
+          consulta = consulta.eq(nombre, valor);
+        }
+        const filas = resultado(await consulta.select('id'));
+        if (!filas.length) throw new Error('Ese registro cambió. Vuelve a abrirlo y revisa los datos.');
+      }
+    }
+
+    guardar = async (cambio, mensaje) => {
+      if (!sesionActiva) throw new Error('Ingresa con la contraseña de la agenda.');
+      if (guardando) throw new Error('Espera a que termine el guardado.');
+      guardando = true;
+      lectura++;
+      try {
+        const anteriores = await leerAgenda();
+        const nuevos = structuredClone(anteriores);
+        cambio(nuevos);
+
+        await escribirCambios('clients', anteriores.clientes, nuevos.clientes,
+          fila => ({ name: fila.nombre }));
+        await escribirCambios('services', anteriores.servicios, nuevos.servicios,
+          fila => ({ name: fila.nombre, archived: fila.archivado }));
+        await escribirCambios('appointments', anteriores.turnos, nuevos.turnos,
+          fila => ({
+            client_id: fila.cliente, service_id: fila.servicio,
+            day: fila.fecha, starts_at: fila.hora, has_deposit: fila.sena,
+            notes: fila.notas, cancelled: fila.cancelado
+          }));
+      } catch (error) {
+        if (sesionActiva) {
+          try {
+            datos = await leerAgenda();
+            dibujar();
+          } catch {
+            aviso.textContent = 'No se pudo actualizar la agenda. Revisa la conexión.';
+          }
+        }
+        throw error;
+      } finally {
+        guardando = false;
+      }
+      await actualizar();
+      if (sesionActiva) aviso.textContent = mensaje;
+    };
+
+    const salir = document.createElement('button');
+    salir.type = 'button';
+    salir.textContent = 'Cerrar sesión';
+    salir.addEventListener('click', async () => {
+      const { error } = await base.auth.signOut({ scope: 'local' });
+      if (error) aviso.textContent = 'No se pudo cerrar la sesión. Intenta de nuevo.';
+      else cerrarVista('Sesión cerrada.');
+    });
+    cabecera.querySelector('nav').append(salir);
+
+    base.auth.onAuthStateChange(evento => {
+      if (evento === 'SIGNED_OUT') setTimeout(() => cerrarVista('Sesión cerrada.'), 0);
+    });
+
+    base.auth.getSession()
+      .then(respuesta => abrirAgenda(resultado(respuesta).session))
+      .catch(error => mostrarIngreso(error.message));
+  })();
+</script>
+</body>
+</html>
